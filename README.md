@@ -1,81 +1,87 @@
-# Zk-QVault
+# ZK-QVault
 
-Verifiable custody with STARK hash-based (no Groth16, no PLONK, no BN254), ML-KEM + ML-DSA, for migration without exposing pubkey.
+**Verifiable Post-Quantum Custody. Revoke Without Centralizing.**
 
-> We won't win the quantum race by building higher math walls, but by making data ephemeral (useless for HNDL), Web3 identities invisible and mutable (immune to Q-Day), and validation dependent on hardware physics and real-time (where quantum computing has no advantage).
+> «Don't trust us. Verify without us seeing your data.»
 
-## Author of the Concept
+ZK-QVault is not a wallet and not a blockchain. It is a verifiable custody layer for sensitive data that must survive Q-Day.
 
-**Gustavo Tous A.**
-Enthusiast of data analysis, blockchain, AI, IoT, Machine Learning, Robotics and post-quantum cryptography, assisted by AI.
-Santiago, Chile.
+It mitigates **Harvest Now, Decrypt Later**: a compromise today preserves computational confidentiality against future cryptographically relevant quantum computers (CRQC).
 
-## Status
+**Version:** v1.2 | **December 2026**
+**Author:** Gustavo — [@Gusthub-46](https://github.com/Gusthub-46)
+**License:** MIT
 
-Open conceptual specification. **Not audited. Not production-ready. Not a product.**
-
-I do not sell custody, advisory, or licenses. This is an open contribution for review, improvement, use or discard.
+---
 
 ## The Problem
 
-1.  **HNDL - Harvest Now, Decrypt Later:** Adversaries harvest encrypted data today, waiting for a quantum computer to decrypt it in 10 years.
-2.  **Q-Day:** The day a quantum computer breaks ECDSA and exposes old public keys. All funds tied to an exposed pubkey become vulnerable.
-3.  **BN254 / Groth16 Risk:** BN254, the curve used by Groth16, must now be treated as insecure, even against classical attackers. Privacy built on it is at risk.
+1.  **Harvest Now, Decrypt Later:** Attackers steal encrypted data today. In 10 years they decrypt it with a CRQC.
+2.  **Q-Day:** Shor breaks current cryptography. Your public key = your exposed identity. And you cannot revoke it.
+3.  **Single Point of Failure:** One key = total loss.
 
-We cannot win by building higher math walls. Curves break. Algorithms age.
+## The Solution
 
-## The Idea in 1 Line
+**Level 3 Architecture (Isolation + ZKP + PQC)** on top of standardized Level 2.
 
-Prove that data complies with a policy, without revealing the data. And custody it so no single party holds the key.
+Four compartments. No single compartment holds the full tuple `(si, DEK, P)`:
 
-## The 3 Principles
+| Compartment | Role |
+| :--- | :--- |
+| **C0 - Origin** | Only place with plaintext. Fragments, encrypts, generates proof. |
+| **C1 - Policy + HSM** | 2-of-3 quorum with ML-DSA. `dk` never leaves the HSM. |
+| **C2 - Blind Storage** | Stores only opaque pairs `(h, c)`. No keys, no metadata. |
+| **C3 - Verifier** | Verifies proofs, anchors commitments, manages nullifiers `N` and revocation `RL`. |
 
-### 1. Ephemeral Data - Useless for HNDL
-If data expires, is destroyed after use, and is never stored forever, there is nothing to harvest. HNDL starves.
+## Crypto - STARK-Only, No Shortcuts
 
-### 2. Invisible and Mutable Identities - Immune to Q-Day
-If your identity does not expose your pubkey, and you can rotate it without losing your history, Q-Day does not hit you.
+- **KEM:** ML-KEM-768 (hybrid with X25519)
+- **Signature:** ML-DSA-65
+- **AEAD:** AES-256-GCM
+- **Commitment:** SHA3-256 / HKDF-SHA3-256
+- **ZKP:** **STARK** with FRI, hash-only. No trusted setup.
 
-### 3. Validation from Hardware Physics + Real-Time
-Quantum computing is great at math. It is terrible at faking physics.
-An HSM saying "I am here, now, with this chip, in this second", with a 2-of-3 quorum and a timestamp, cannot be broken with Shor. Because it is not a math problem, it is a presence problem.
+**Explicit exclusion:** No Groth16, no PLONK on BLS12-381, no bn254. Vulnerable to Shor.
 
-## Architecture
+This aligns with Ethereum's direction: EIP-8288 + leanPCS (on-chain STARK, no trusted setup).
 
-**C0 - Origin:** Data is created and sealed at origin. It is never exposed in plaintext outside origin.
+## 3 Superpowers
 
-**C1 - Policy + HSM 2-of-3:** Policy enforcement + Hardware Security Module. No single party can unseal alone. Requires 2-of-3 quorum.
+1.  **Ephemeral:** If the data dies (crypto-shredding), there is nothing left to harvest.
+2.  **Invisible & Mutable:** Invisible identity, rotate without losing history. Revoke without centralizing.
+3.  **Physical:** Validation with HSM 2-of-3 + presence + real time. Not just math.
 
-**C2 - Blind Storage:** Storage is blind. The storage layer never sees the plaintext, only commitments and encrypted blobs.
+## Flows
 
-**C3 - Verifier + Ledger:** STARK verifier + immutable ledger. Anyone can verify that custody was correct, without seeing the data.
+**Seal (C0 -> C2, C3):** C0 samples `r, salt, nonce`, computes `cm, h`, encapsulates, derives `dek`, encrypts `c`, generates `π`. C3 verifies and anchors atomically with `nf`.
 
-## Operative Flow
+**Unseal (C0 <-> C1, C2, C3):** C0 proves authorization with `πauth`. C3 checks fresh `nf` and `RL`. C1 with 2-of-3 quorum authorizes HSM to decapsulate. C0 derives `dek` and decrypts.
 
-**Seal:** Encrypt in origin + generate ZK proof of compliance.
-**Unseal:** Requires 2-of-3 quorum + fresh nullifier. No one alone holds the key.
+## Use Cases
 
-## Key Technical Decisions
+Banking / Fintech, Healthcare (clinical records), Legal (contracts), Government, BTC Custody, AI Agents.
 
-- **ZKP = STARK hash-based ONLY.** Explicitly excludes Groth16, PLONK, and BN254.
-- **KEM = ML-KEM** (NIST PQC)
-- **Signature = ML-DSA** (NIST PQC)
-- **No pubkey exposure** during migration or custody.
-- **Voluntary migration.** No freeze of unmigrated coins. No protocol change required. No consensus needed.
-- **No trusted setup.**
+First recommended use case: Contract custody with proof of existence and validity for audit without showing the contract.
 
-## Why Not Groth16 / BN254?
+## Design Targets (Not Measurements)
 
-Ethereum Foundation has stated BN254 should now be treated as insecure.
-Zk-QVault was designed from day 1 without it. No BN254 to break, no trusted setup to trust.
+> These values are design targets / target SLA for architecture planning. They must be validated with benchmarks on final deployment hardware, not taken as executed measurements.
 
-## License
+- Fragment `si`: 1-4 MB
+- Seal: < 3s for 10 MB (server/desktop)
+- Unseal: < 2s (verification + quorum + retrieval)
 
-**CC BY 4.0** - You can use, copy, and improve it, citing the original author.
+## 📄 Full Spec
 
-If you implement it, correct it, or audit it, please cite Gustavo Tous A. as author of the initial concept.
+Read the full technical specification in **[SPEC.md](./SPEC.md)**
 
-## Contact / Review
+Spanish version: **[README.es.md](./README.es.md)**
 
-Open an Issue or Pull Request in this repo.
-If it has a flaw, I would rather know now.
+## Roadmap
+
+- [ ] MVP Demo: Vault + 2-of-3 Quorum + STARK + Revoke
+- [ ] Real ML-KEM / ML-DSA integration
+- [ ] Closed beta with PQ builders
+
+---
+Built for a post-quantum world.
