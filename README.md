@@ -8,7 +8,7 @@ Verifiable custody with STARK hash-based (no Groth16, no PLONK, no BN254), ML-KE
 
 **Gustavo Tous A.**
 Enthusiast of data analysis, blockchain, AI, IoT, Machine Learning, Robotics and post-quantum cryptography, assisted by AI.
-Venezuelan in Santiago, Chile.
+Santiago, Chile.
 
 ## Status
 
