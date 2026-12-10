@@ -1,87 +1,88 @@
 # ZK-QVault
 
-**Verifiable Post-Quantum Custody. Revoke Without Centralizing.**
+> "Don't trust us. Verify without us seeing your data."
 
-> «Don't trust us. Verify without us seeing your data.»
+Verifiable post-quantum custody without content exposure, combining compartment isolation and a side-channel resistant custody module.
 
-ZK-QVault is not a wallet and not a blockchain. It is a verifiable custody layer for sensitive data that must survive Q-Day.
-
-It mitigates **Harvest Now, Decrypt Later**: a compromise today preserves computational confidentiality against future cryptographically relevant quantum computers (CRQC).
-
-**Version:** v1.2 | **December 2026**
-**Author:** Gustavo — [@Gusthub-46](https://github.com/Gusthub-46)
-**License:** MIT
+**Version:** 1.0 — December 2026
+**Author:** Gustavo Tous (@Gusthub-46)
+**License:** MIT (code) / CC BY 4.0 (documentation)
 
 ---
 
-## The Problem
+## What is ZK-QVault?
 
-1.  **Harvest Now, Decrypt Later:** Attackers steal encrypted data today. In 10 years they decrypt it with a CRQC.
-2.  **Q-Day:** Shor breaks current cryptography. Your public key = your exposed identity. And you cannot revoke it.
-3.  **Single Point of Failure:** One key = total loss.
+ZK-QVault is a custody, access control, and data verification architecture designed to protect sensitive information against partial infrastructure compromise, Harvest Now, Decrypt Later attacks, and implementation-level threats on the cryptographic module.
 
-## The Solution
+**ZK-QVault is not a wallet and not a blockchain.** It is a verifiable custody layer.
 
-**Level 3 Architecture (Isolation + ZKP + PQC)** on top of standardized Level 2.
+## Four Core Properties
 
-Four compartments. No single compartment holds the full tuple `(si, DEK, P)`:
+1.  **Compartment Isolation (C0–C3):** No compartment simultaneously holds the plaintext data, the private decapsulation key, and the authorization rules.
+2.  **Verification Without Exposure:** Hash-based zero-knowledge proofs (STARK) prove policy compliance and integrity without revealing document content.
+3.  **Standardized Post-Quantum Resistance:** ML-KEM-768 (FIPS 203) and ML-DSA-65 (FIPS 204), with AES-256-GCM authenticated encryption.
+4.  **Implementation Protection in Custody:** The critical custody module includes normative controls for constant-time execution, masking in NTT, and internal verification before export against fault injection (see Annex A).
+
+## Architecture
 
 | Compartment | Role |
 | :--- | :--- |
-| **C0 - Origin** | Only place with plaintext. Fragments, encrypts, generates proof. |
-| **C1 - Policy + HSM** | 2-of-3 quorum with ML-DSA. `dk` never leaves the HSM. |
-| **C2 - Blind Storage** | Stores only opaque pairs `(h, c)`. No keys, no metadata. |
-| **C3 - Verifier** | Verifies proofs, anchors commitments, manages nullifiers `N` and revocation `RL`. |
+| **C0 — Origin Vault** | Only domain with plaintext data. Fragmentation, AES-256-GCM encryption, commitments, ZK-Prover. |
+| **C1 — Policy & Custody Enclave** | 2-of-3 ML-DSA-65 authorization quorum. Custody module. Software / HSM modes (Annex A.1). |
+| **C2 — Blind Storage** | Stores only opaque pairs `(h, c)`. No keys, no policies, no identity. |
+| **C3 — Verifier & Anchor Registry** | Verifies `π` (STARK) and signatures `σ`. Anchors commitments, nullifiers, and revocation lists. |
 
-## Crypto - STARK-Only, No Shortcuts
+## Custody Module — Two Deployment Modes
 
-- **KEM:** ML-KEM-768 (hybrid with X25519)
-- **Signature:** ML-DSA-65
-- **AEAD:** AES-256-GCM
-- **Commitment:** SHA3-256 / HKDF-SHA3-256
-- **ZKP:** **STARK** with FRI, hash-only. No trusted setup.
+The custody module operates in two mutually exclusive modes, detailed in Annex A.1:
 
-**Explicit exclusion:** No Groth16, no PLONK on BLS12-381, no bn254. Vulnerable to Shor.
+*   **Software Mode:** The private key lives and is used only inside the isolated software module. Full Annex A applies.
+*   **HSM Mode:** The root key and sensitive operation run inside the HSM. Software only orchestrates and verifies. The HSM vendor must provide audited evidence of constant-time, masking, and anti-fault for the exact deployed model.
 
-This aligns with Ethereum's direction: EIP-8288 + leanPCS (on-chain STARK, no trusted setup).
+**In both modes:** No signature leaves C1 without verification, and no private key leaves its execution perimeter.
 
-## 3 Superpowers
+## Cryptographic Suite
 
-1.  **Ephemeral:** If the data dies (crypto-shredding), there is nothing left to harvest.
-2.  **Invisible & Mutable:** Invisible identity, rotate without losing history. Revoke without centralizing.
-3.  **Physical:** Validation with HSM 2-of-3 + presence + real time. Not just math.
+Suite `suite_id = 0x0001`:
 
-## Flows
+*   **ML-KEM-768** — Key encapsulation (FIPS 203)
+*   **ML-DSA-65** — Digital signatures (FIPS 204)
+*   **AES-256-GCM** — Authenticated encryption (FIPS 197)
+*   **SHA3-256 / HKDF-SHA3-256** — Hashing and derivation (FIPS 202)
 
-**Seal (C0 -> C2, C3):** C0 samples `r, salt, nonce`, computes `cm, h`, encapsulates, derives `dek`, encrypts `c`, generates `π`. C3 verifies and anchors atomically with `nf`.
+RSA, ECDSA, and Ed25519 are expressly prohibited in the custody module.
 
-**Unseal (C0 <-> C1, C2, C3):** C0 proves authorization with `πauth`. C3 checks fresh `nf` and `RL`. C1 with 2-of-3 quorum authorizes HSM to decapsulate. C0 derives `dek` and decrypts.
+## Documentation
 
-## Use Cases
+| Document | Description |
+| :--- | :--- |
+| `ZK-QVault - Technical Report and Custody Module Specification` | Main normative specification (v1.0). Includes Annex A (normative) and Normative References. |
 
-Banking / Fintech, Healthcare (clinical records), Legal (contracts), Government, BTC Custody, AI Agents.
+## Production Acceptance Criteria
 
-First recommended use case: Contract custody with proof of existence and validity for audit without showing the contract.
+The custody module is fit for production only when it simultaneously satisfies:
 
-## Design Targets (Not Measurements)
+1.  **Constant-Time:** dudect suite green in CI.
+2.  **Masking:** First-order DPA test with no statistical leakage in 10,000 traces.
+3.  **Anti-Fault:** 1,000 simulated fault injections with 0 invalid signatures exported.
 
-> These values are design targets / target SLA for architecture planning. They must be validated with benchmarks on final deployment hardware, not taken as executed measurements.
+If any test fails or lacks audited evidence, the module does not go to production.
 
-- Fragment `si`: 1-4 MB
-- Seal: < 3s for 10 MB (server/desktop)
-- Unseal: < 2s (verification + quorum + retrieval)
+## Normative References
 
-## 📄 Full Spec
+*   [FIPS 203] Module-Lattice-Based Key-Encapsulation Mechanism Standard. DOI: 10.6028/NIST.FIPS.203
+*   [FIPS 204] Module-Lattice-Based Digital Signature Standard. DOI: 10.6028/NIST.FIPS.204
+*   [FIPS 202] SHA-3 Standard. DOI: 10.6028/NIST.FIPS.202
+*   [SP 800-90A Rev. 1] Recommendation for Random Number Generation Using DRBGs. DOI: 10.6028/NIST.SP.800-90Ar1
+*   [FIPS 197] Advanced Encryption Standard (AES). DOI: 10.6028/NIST.FIPS.197
 
-Read the full technical specification in **[SPEC.md](./SPEC.md)**
+In case of conflict between this report and a NIST standard, the NIST standard prevails.
 
-Spanish version: **[README.es.md](./README.es.md)**
+## Roadmap — v1.1
 
-## Roadmap
+*   Fix dudect statistical threshold: p-value, sample count, and exact hardware target.
+*   Second-order masking (3 shares) evaluation.
 
-- [ ] MVP Demo: Vault + 2-of-3 Quorum + STARK + Revoke
-- [ ] Real ML-KEM / ML-DSA integration
-- [ ] Closed beta with PQ builders
+## License
 
----
-Built for a post-quantum world.
+MIT (code) / CC BY 4.0 (documentation)
